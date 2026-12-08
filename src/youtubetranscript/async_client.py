@@ -8,6 +8,7 @@ from typing import Any, Dict, List, Optional, Union
 
 import httpx
 
+from youtubetranscript.client import _encode_path_segment, _validate_base_url
 from youtubetranscript.exceptions import raise_for_status, YouTubeTranscriptError
 from youtubetranscript.models import (
     AccountStats,
@@ -16,7 +17,7 @@ from youtubetranscript.models import (
     TranscriptJob,
 )
 
-DEFAULT_BASE_URL = "https://youtubetranscript.dev/api"
+DEFAULT_BASE_URL = "https://www.youtubetranscript.dev/api"
 DEFAULT_TIMEOUT = 30.0
 
 
@@ -55,7 +56,7 @@ class AsyncYouTubeTranscript:
             )
 
         self._api_key = api_key.strip()
-        self._base_url = base_url.rstrip("/")
+        self._base_url = _validate_base_url(base_url)
         self._max_retries = max_retries
         self._client = httpx.AsyncClient(
             timeout=timeout,
@@ -120,7 +121,8 @@ class AsyncYouTubeTranscript:
 
     async def get_job(self, job_id: str) -> TranscriptJob:
         """Check status of an ASR transcription job."""
-        data = await self._get(f"/v2/jobs/{job_id}", params={
+        safe_job_id = _encode_path_segment(job_id, "job_id")
+        data = await self._get(f"/v2/jobs/{safe_job_id}", params={
             "include_segments": "true",
             "include_paragraphs": "true",
             "include_words": "true",
@@ -172,7 +174,8 @@ class AsyncYouTubeTranscript:
 
     async def get_batch(self, batch_id: str) -> BatchResult:
         """Check status of a batch request."""
-        data = await self._get(f"/v2/batch/{batch_id}")
+        safe_batch_id = _encode_path_segment(batch_id, "batch_id")
+        data = await self._get(f"/v2/batch/{safe_batch_id}")
         return BatchResult.from_response(data)
 
     async def list_transcripts(self, **kwargs) -> Dict[str, Any]:
@@ -194,7 +197,8 @@ class AsyncYouTubeTranscript:
         for k in ("language", "source"):
             if kwargs.get(k):
                 params[k] = kwargs[k]
-        data = await self._get(f"/v1/transcripts/{video_id}", params=params)
+        safe_video_id = _encode_path_segment(video_id, "video_id")
+        data = await self._get(f"/v1/transcripts/{safe_video_id}", params=params)
         return Transcript.from_response(data)
 
     async def stats(self) -> AccountStats:

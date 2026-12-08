@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import time
 from typing import Any, Dict, List, Optional, Union
+from urllib.parse import quote, urlparse
 
 import httpx
 
@@ -15,8 +16,23 @@ from youtubetranscript.models import (
     TranscriptJob,
 )
 
-DEFAULT_BASE_URL = "https://youtubetranscript.dev/api"
+DEFAULT_BASE_URL = "https://www.youtubetranscript.dev/api"
 DEFAULT_TIMEOUT = 30.0
+
+
+def _validate_base_url(raw_url: str) -> str:
+    parsed = urlparse(raw_url)
+    is_local = parsed.hostname in ("localhost", "127.0.0.1", "::1")
+    if not parsed.hostname or (parsed.scheme != "https" and not (parsed.scheme == "http" and is_local)):
+        raise ValueError("base_url must use https:// (http:// is only allowed for localhost)")
+    return raw_url.rstrip("/")
+
+
+def _encode_path_segment(value: str, label: str) -> str:
+    trimmed = str(value).strip()
+    if not trimmed or trimmed in (".", "..") or any(c in trimmed for c in ("/", "\\", "?", "#")):
+        raise ValueError(f"Invalid {label}")
+    return quote(trimmed, safe="")
 
 
 class YouTubeTranscript:
@@ -58,7 +74,7 @@ class YouTubeTranscript:
             )
 
         self._api_key = api_key.strip()
-        self._base_url = base_url.rstrip("/")
+        self._base_url = _validate_base_url(base_url)
         self._max_retries = max_retries
         self._client = httpx.Client(
             timeout=timeout,
@@ -161,7 +177,8 @@ class YouTubeTranscript:
         Returns:
             TranscriptJob with current status and transcript if complete.
         """
-        data = self._get(f"/v2/jobs/{job_id}", params={
+        safe_job_id = _encode_path_segment(job_id, "job_id")
+        data = self._get(f"/v2/jobs/{safe_job_id}", params={
             "include_segments": "true",
             "include_paragraphs": "true",
             "include_words": "true",
@@ -235,7 +252,8 @@ class YouTubeTranscript:
 
     def get_batch(self, batch_id: str) -> BatchResult:
         """Check status of a batch request."""
-        data = self._get(f"/v2/batch/{batch_id}")
+        safe_batch_id = _encode_path_segment(batch_id, "batch_id")
+        data = self._get(f"/v2/batch/{safe_batch_id}")
         return BatchResult.from_response(data)
 
     # ─── V1 Endpoints (History & Stats) ──────────────────────────────
@@ -298,7 +316,8 @@ class YouTubeTranscript:
         if source:
             params["source"] = source
 
-        data = self._get(f"/v1/transcripts/{video_id}", params=params)
+        safe_video_id = _encode_path_segment(video_id, "video_id")
+        data = self._get(f"/v1/transcripts/{safe_video_id}", params=params)
         return Transcript.from_response(data)
 
     def stats(self) -> AccountStats:
