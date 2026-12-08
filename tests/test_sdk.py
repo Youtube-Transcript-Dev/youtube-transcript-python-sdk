@@ -191,3 +191,24 @@ class TestExceptions:
 
     def test_200_does_not_raise(self):
         raise_for_status(200, {})  # should not raise
+
+
+class TestClientValidation:
+    def test_validate_base_url(self):
+        from youtubetranscript.client import _validate_base_url
+
+        assert _validate_base_url("https://www.youtubetranscript.dev/api/") == "https://www.youtubetranscript.dev/api"
+        assert _validate_base_url("http://localhost:3000/api") == "http://localhost:3000/api"
+        with pytest.raises(ValueError):
+            _validate_base_url("http://evil.example.com/api")
+        with pytest.raises(ValueError):
+            _validate_base_url("https://")
+
+    def test_encode_path_segment(self):
+        from youtubetranscript.client import _encode_path_segment
+
+        assert _encode_path_segment("dQw4w9WgXcQ", "video_id") == "dQw4w9WgXcQ"
+        for bad in ("", ".", "..", "../admin", "a/b", "a?x=1", "a#frag"):
+            with pytest.raises(ValueError):
+                _encode_path_segment(bad, "video_id")
+
